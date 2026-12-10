@@ -51,8 +51,34 @@ export function slotsFor(config) {
   return config.slots ?? (config.days ?? []).map((day) => ({ day, start: config.startTime }));
 }
 
+// Up to three start times for a slot, best first. Older slots have a single `start`.
+export function timesOf(slot) {
+  const times = slot?.times ?? (slot?.start ? [slot.start] : []);
+  return times.filter(Boolean).slice(0, 3);
+}
+
+// The start times to try on a weekday, in priority order (empty if it isn't a booking day).
+export function startTimesFor(weekday, config) {
+  return timesOf(slotsFor(config).find((slot) => slot.day === weekday));
+}
+
+// The first-choice start time on a weekday.
 export function startTimeFor(weekday, config) {
-  return slotsFor(config).find((slot) => slot.day === weekday)?.start;
+  return startTimesFor(weekday, config)[0];
+}
+
+// Tries each start time in order and returns the first court found, as { found, choice }
+// (choice counts from 1). `tryTime(time)` returns a court, null if that time has no court,
+// or NOT_OPEN if the date can't be booked yet, which stops the pass so a later choice is
+// never taken just because the date opened part-way through.
+export const NOT_OPEN = Symbol('not open');
+export async function firstFreeTime(times, tryTime) {
+  for (const [i, time] of times.entries()) {
+    const found = await tryTime(time);
+    if (found === NOT_OPEN) return null;
+    if (found) return { found, choice: i + 1 };
+  }
+  return null;
 }
 
 function targetOn(date, config) {

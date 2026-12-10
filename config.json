@@ -1,8 +1,8 @@
 {
   "slots": [
-    { "day": "Mon", "start": "09:30" },
-    { "day": "Wed", "start": "09:30" },
-    { "day": "Fri", "start": "09:30" }
+    { "day": "Mon", "times": ["09:30"] },
+    { "day": "Wed", "times": ["09:30"] },
+    { "day": "Fri", "times": ["09:30"] }
   ],
   "durationMinutes": 120,
   "preferredCourts": [],

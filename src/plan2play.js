@@ -8,6 +8,8 @@
 //   - The button that submits the booking on step 3 is labelled "Next".
 //   - Dates beyond the booking window are disabled in the calendar.
 
+import { NOT_OPEN } from './schedule.js';
+
 export const ORG_ID = 453;
 export const BASE = 'https://work1.plan2play.com';
 export const LOGIN_URL = `${BASE}/login-popup?orgid=${ORG_ID}`;
@@ -159,16 +161,16 @@ async function openWizard(page, { startTime, endTime }) {
 }
 
 // Opens the court list for `date` (YYYY-MM-DD) and returns a handle for a court
-// whose block is exactly startTime-endTime, or null if there isn't one (or the
-// date isn't open yet). Throws BookingLimitError if the daily limit is used up.
+// whose block is exactly startTime-endTime, null if there isn't one, or NOT_OPEN
+// if the date isn't open yet. Throws BookingLimitError if the daily limit is used up.
 export async function findSlot(page, { date, startTime, endTime, preferredCourts, onlyPreferred }, outDir) {
   await openWizard(page, { startTime, endTime });
   const panel = wizard(page);
 
-  if (!(await showMonth(page, date))) return null;
+  if (!(await showMonth(page, date))) return NOT_OPEN;
   const dayNumber = String(Number(date.split('-')[2]));
   const day = panel.getByRole('button', { name: new RegExp(`^${dayNumber}$`) }).first();
-  if ((await day.getAttribute('class')).includes('dayDisabled')) return null;
+  if ((await day.getAttribute('class')).includes('dayDisabled')) return NOT_OPEN;
   await day.click();
   await page.waitForTimeout(1000);
   await checkPopup(page);
