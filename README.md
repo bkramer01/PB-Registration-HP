@@ -115,10 +115,13 @@ Double-click `settings.cmd` (or `settings.command` on a Mac). It opens a page sh
 day's start time and your preferred courts, then click Save settings. Or edit
 `config.json` directly:
 
-- `slots`: the days to book and each day's start time, such as
-  `{ "day": "Mon", "start": "09:30" }`. Courts are booked for 2 hours.
-- `preferredCourts`: courts to try in order, such as `["Court 7", "Court 4"]`. If none of
-  them is free, or the list is empty, the first free court is booked.
+- `slots`: the days to book and up to three start times for each, best first, such as
+  `{ "day": "Mon", "times": ["09:30", "11:00", "08:00"] }`. Courts are booked for 2 hours.
+  Only one time is booked a day: the first one with a free court. The 2nd and 3rd are
+  optional, and the older `{ "day": "Mon", "start": "09:30" }` still works.
+- `preferredCourts`: courts to try in order, such as `["Court 7", "Court 4"]`. They are
+  tried at each start time before moving to the next time. If none of them is free, or
+  the list is empty, the first free court at that time is booked.
 - `onlyPreferred`: set to `true` to book nothing rather than another court.
 
 The courts are First Bank Court 1, Banner Kitchen & Bath Court 2, AARP Court 3, Studio
@@ -136,6 +139,7 @@ npm install && npx playwright install chromium
 npm run dry-run:local
 npm run dry-run:local -- --date 2026-11-16
 npm run dry-run:local -- --date 2026-11-13 --time 14:00   # any other start time
+npm run dry-run:local -- --date 2026-11-13 --time 14:00,15:30   # a first and backup time
 npm test   # date logic
 ```
 

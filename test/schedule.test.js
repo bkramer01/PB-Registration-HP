@@ -69,7 +69,7 @@ test('saving settings keeps other values and replaces the older fields', () => {
   assert.deepEqual(saved, {
     timezone: 'America/Chicago',
     retryMinutes: 10,
-    slots: [{ day: 'Fri', start: '14:30' }],
+    slots: [{ day: 'Fri', times: ['14:30'] }],
     durationMinutes: 120,
     preferredCourts: ['Court 7'],
     onlyPreferred: true,
@@ -123,4 +123,43 @@ test('times and dates match the wording on the Plan2Play wizard', () => {
   assert.equal(cardDate('2026-11-22'), 'Sunday, November 22nd 2026');
   assert.equal(durationLabel('09:30', '11:30'), '2 hr');
   assert.throws(() => durationLabel('09:30', '12:30'));
+});
+
+import { startTimesFor, timesOf, firstFreeTime, NOT_OPEN } from '../src/schedule.js';
+
+test('a day can list up to three start times, best first; older single times still work', () => {
+  const ranked = { slots: [{ day: 'Mon', times: ['09:30', '11:00', '08:00'] }, { day: 'Wed', start: '10:00' }] };
+  assert.deepEqual(startTimesFor('Mon', ranked), ['09:30', '11:00', '08:00']);
+  assert.equal(startTimeFor('Mon', ranked), '09:30');
+  assert.deepEqual(startTimesFor('Wed', ranked), ['10:00']);
+  assert.deepEqual(startTimesFor('Fri', ranked), []);
+  assert.deepEqual(startTimesFor('Wed', { days: ['Wed'], startTime: '10:00' }), ['10:00']);
+  assert.deepEqual(timesOf({ day: 'Mon', times: ['07:00', '08:00', '09:00', '10:00'] }), ['07:00', '08:00', '09:00']);
+});
+
+test('the first time with a free court wins, and later times are not tried', async () => {
+  const tried = [];
+  const free = { '09:30': null, '11:00': 'Court 7', '08:00': 'Court 2' };
+  const pick = await firstFreeTime(['09:30', '11:00', '08:00'], async (t) => { tried.push(t); return free[t]; });
+  assert.deepEqual(pick, { found: 'Court 7', choice: 2 });
+  assert.deepEqual(tried, ['09:30', '11:00']);
+  assert.deepEqual(await firstFreeTime(['09:30'], async () => 'Court 1'), { found: 'Court 1', choice: 1 });
+  assert.equal(await firstFreeTime(['09:30', '11:00'], async () => null), null);
+});
+
+test('a date that is not open yet stops the pass before any backup time', async () => {
+  const tried = [];
+  const pick = await firstFreeTime(['09:30', '11:00'], async (t) => { tried.push(t); return NOT_OPEN; });
+  assert.equal(pick, null);
+  assert.deepEqual(tried, ['09:30']);
+});
+
+test('saving settings accepts up to three distinct times per day', () => {
+  const ok = { preferredCourts: [], onlyPreferred: false };
+  const saved = applySettings({}, { ...ok, slots: [{ day: 'Mon', times: ['09:30', '11:00', '08:00'] }, { day: 'Wed', start: '10:00' }] });
+  assert.deepEqual(saved.slots, [{ day: 'Mon', times: ['09:30', '11:00', '08:00'] }, { day: 'Wed', times: ['10:00'] }]);
+  assert.throws(() => applySettings({}, { ...ok, slots: [{ day: 'Mon', times: [] }] }));
+  assert.throws(() => applySettings({}, { ...ok, slots: [{ day: 'Mon', times: ['07:00', '08:00', '09:00', '10:00'] }] }));
+  assert.throws(() => applySettings({}, { ...ok, slots: [{ day: 'Mon', times: ['09:30', '09:30'] }] }));
+  assert.throws(() => applySettings({}, { ...ok, slots: [{ day: 'Mon', times: ['09:30', '09:45'] }] }));
 });

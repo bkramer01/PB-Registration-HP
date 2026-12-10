@@ -14,8 +14,10 @@
   p.sub { color:var(--muted); margin:0 0 24px; }
   section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:16px; }
   h2 { font-size:1.05rem; margin:0 0 12px; }
-  .day { display:grid; grid-template-columns:1fr 130px; gap:12px; align-items:center; padding:6px 0; border-top:1px solid var(--line); }
+  .day { display:grid; grid-template-columns:1fr repeat(3, 110px); gap:8px; align-items:center; padding:6px 0; border-top:1px solid var(--line); }
   .day:first-child { border-top:0; }
+  .day.head { font-size:.85rem; color:var(--muted); border-top:0; padding-bottom:0; }
+  @media (max-width:520px) { .day { grid-template-columns:1fr 1fr 1fr; } .day label { grid-column:1 / -1; } .day.head span:first-child { display:none; } }
   .day label { cursor:pointer; display:flex; gap:10px; align-items:center; }
   .courts { display:flex; flex-direction:column; gap:6px; }
   .courts button { text-align:left; background:transparent; color:var(--ink); border-color:var(--line); font-weight:400; }
@@ -38,7 +40,8 @@
 
   <section>
     <h2>1. Days and start times</h2>
-    <div id="days"></div>
+    <p class="muted">Pick up to three start times for each day, best first. Only one is booked: if no court is free at your first choice, it tries the second, then the third.</p>
+    <div id="days"><div class="day head" aria-hidden="true"><span></span><span>1st choice</span><span>2nd (optional)</span><span>3rd (optional)</span></div></div>
   </section>
 
   <section>
@@ -79,7 +82,7 @@
   const shortName = (name) => /Court \d+$/.exec(name)[0];
 
   const DEFAULTS = {
-    slots: ['Mon', 'Wed', 'Fri'].map((day) => ({ day, start: '09:30' })),
+    slots: ['Mon', 'Wed', 'Fri'].map((day) => ({ day, times: ['09:30'] })),
     durationMinutes: 120, preferredCourts: [], onlyPreferred: false,
     daysAhead: 10, timezone: 'America/Chicago', opensAt: '00:00', retryMinutes: 10,
   };
@@ -95,13 +98,18 @@
     box.type = 'checkbox';
     box.dataset.day = day;
     label.append(box, name);
-    const select = document.createElement('select');
-    select.dataset.day = day;
-    select.setAttribute('aria-label', `${name} start time`);
-    TIMES.forEach(([value, text]) => select.add(new Option(text, value)));
-    select.value = '09:30';
-    box.onchange = () => { select.disabled = !box.checked; };
-    row.append(label, select);
+    const selects = [1, 2, 3].map((rank) => {
+      const select = document.createElement('select');
+      select.dataset.day = day;
+      select.dataset.rank = rank;
+      select.setAttribute('aria-label', `${name} choice ${rank} start time`);
+      if (rank > 1) select.add(new Option('None', ''));
+      TIMES.forEach(([value, text]) => select.add(new Option(text, value)));
+      select.value = rank === 1 ? '09:30' : '';
+      return select;
+    });
+    box.onchange = () => selects.forEach((select) => { select.disabled = !box.checked; });
+    row.append(label, ...selects);
     daysEl.appendChild(row);
   });
 
@@ -126,7 +134,10 @@
   function current() {
     const slots = DAYS.map(([day]) => day)
       .filter((day) => daysEl.querySelector(`input[data-day=${day}]`).checked)
-      .map((day) => ({ day, start: daysEl.querySelector(`select[data-day=${day}]`).value }));
+      .map((day) => {
+        const picked = [...daysEl.querySelectorAll(`select[data-day=${day}]`)].map((select) => select.value).filter(Boolean);
+        return { day, times: [...new Set(picked)] }; // a repeated time is only tried once
+      });
     return { ...base, slots, durationMinutes: 120, preferredCourts: ranked, onlyPreferred: document.getElementById('only').checked };
   }
   function render() {
@@ -137,13 +148,16 @@
     base = config;
     // Older settings use one start time for a list of days.
     const slots = config.slots || (config.days || []).map((day) => ({ day, start: config.startTime }));
+    // Older slots have one start time; newer ones list up to three, best first.
+    const timesOf = (slot) => slot.times || [slot.start];
     DAYS.forEach(([day]) => {
       const slot = slots.find((s) => s.day === day);
       const box = daysEl.querySelector(`input[data-day=${day}]`);
-      const select = daysEl.querySelector(`select[data-day=${day}]`);
       box.checked = Boolean(slot);
-      select.disabled = !slot;
-      if (slot) select.value = slot.start;
+      daysEl.querySelectorAll(`select[data-day=${day}]`).forEach((select, i) => {
+        select.disabled = !slot;
+        if (slot) select.value = timesOf(slot)[i] || (i === 0 ? '09:30' : '');
+      });
     });
     ranked = [...(config.preferredCourts || [])];
     document.getElementById('only').checked = Boolean(config.onlyPreferred);
